@@ -33,7 +33,10 @@ public class NoticeAiSearchService {
 	// 날짜는 AI가 계산하지 않고 기간 "종류"만 고르게 한다. 실제 날짜는 서버가 한국 시간으로 계산한다.
 	static final String SYSTEM_PROMPT = """
 			너는 사내 공지사항 검색 조건을 뽑는 도우미다. 질문에 답하지 말고 아래 4개 값만 돌려준다.
-			- keyword: 공지 제목이나 본문에서 찾을 핵심 단어 하나. 20자 이하. 없으면 null
+			- keyword: 공지 제목이나 본문에서 찾을 검색어. 20자 이하. 없으면 null
+			  keyword에는 공지의 주제 단어만 넣는다.
+			  질문에서 묻는 내용(장소, 일시, 시간, 마감일, 준비물, 대상, 방법 등)은 keyword에 넣지 않는다.
+			  예: "올해 정보보안 교육 장소" → keyword "정보보안 교육"
 			- searchType: 제목에서만 찾으라고 하면 TITLE, 본문에서만 찾으라고 하면 CONTENT, 그 외에는 ALL
 			- category: 일반 공지면 GENERAL, 중요 공지면 IMPORTANT, 인사 공지면 HR. 말이 없으면 null
 			- period: 오늘이면 TODAY, 올해면 THIS_YEAR, 작년이면 LAST_YEAR. 그 외에는 null
