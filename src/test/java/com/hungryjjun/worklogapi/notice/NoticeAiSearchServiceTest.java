@@ -371,6 +371,23 @@ class NoticeAiSearchServiceTest {
 		}
 
 		@Test
+		@DisplayName("P2 keyword에는 공지 주제만 넣고, 질문에서 묻는 내용(장소·일시 등)은 넣지 말라는 규칙을 system 지시문으로 보낸다")
+		void keywordRuleInSystemPrompt() {
+			// 2026-11 사례: "올해 정보보안 교육 장소"에서 AI가 keyword를 "정보보안 교육 장소"로 뽑아 0건이 됐다.
+			// 공지 본문에는 "장소", "일시" 같은 단어가 없어 LIKE가 찾지 못한다.
+			aiReturns("정보보안 교육", null, null, "THIS_YEAR");
+
+			service.search(QUESTION);
+
+			// 상수가 아니라 실제로 AI에 보낸 system 메시지를 본다.
+			String systemText = chatModel.lastPrompt.getSystemMessage().getText();
+			assertThat(systemText)
+					.contains("keyword에는 공지의 주제 단어만 넣는다")
+					.contains("질문에서 묻는 내용(장소, 일시, 시간, 마감일, 준비물, 대상, 방법 등)은 keyword에 넣지 않는다")
+					.contains("\"올해 정보보안 교육 장소\" → keyword \"정보보안 교육\"");
+		}
+
+		@Test
 		@DisplayName("F1 모델 호출이 예외로 실패하면 고정 문구의 ExternalServiceException으로 바꾼다")
 		void modelFailure() {
 			RuntimeException external = new RuntimeException("401 invalid x-api-key: authentication_error");
