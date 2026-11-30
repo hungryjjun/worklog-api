@@ -138,7 +138,7 @@
 
 - Spring AI 2.0.2(`spring-ai-bom`)와 `spring-ai-starter-model-anthropic`으로 Claude API를 호출한다. 2.0.x는 Spring Boot 4.0.x·4.1.x를 지원하고, 2.1.x는 Boot 4.2 대상이라 쓰지 않는다.
 - 설정 속성은 2.0.2 jar의 메타데이터 기준으로 `spring.ai.anthropic.chat.model`, `chat.max-tokens`를 쓴다. 1.x 시절의 `chat.options.*`는 2.0에서 deprecated다.
-- Service는 `ChatClient`(`prompt().user().call().content()`)로 호출한다. 테스트에서는 `ChatModel.call(Prompt)`만 가짜로 구현해 넣으므로 실제 API를 호출하지 않는다.
+- Service는 `ChatClient`(`prompt().user().options(...).call().chatResponse()`)로 호출한다. 테스트에서는 `ChatModel.call(Prompt)`만 가짜로 구현해 넣으므로 실제 API를 호출하지 않는다.
 
 ### 모델
 
@@ -154,7 +154,11 @@
 
 - Console은 선불 크레딧이고 자동 충전을 꺼 두었으므로, 한 번의 호출 비용을 코드와 설정으로 제한한다.
 - 입력: 질문 500자 이하(`@Size(max = 500)`). system 지시문은 "한국어로 간결하게 답한다." 한 줄만 둔다.
-- 출력: 최대 500토큰(`spring.ai.anthropic.chat.max-tokens=500`). 간결하게 답하라는 지시로 답이 중간에 잘리는 일을 줄인다.
+- 출력: 호출마다 `AnthropicChatOptions.builder().maxTokens(1024).effort(LOW)`를 지정한다(#10). 간결하게 답하라는 지시로 답이 중간에 잘리는 일을 줄인다.
+  - 처음에는 `spring.ai.anthropic.chat.max-tokens=500`만 쓰고 effort는 기본값(medium)이었다.
+  - #9에서 Claude Haiku 5.5는 adaptive thinking이 기본으로 켜지고 **thinking 토큰도 출력 상한에 포함된다**는 것을 확인했다. 상한이 200일 때 thinking만으로 상한을 다 써서 본문 없이 끝나는 장애가 있었다(2026-11-23). 채팅은 500에 effort medium이라 thinking이 길어지면 같은 일이 생길 수 있다.
+  - 그래서 AI 공지 검색과 같이 effort를 LOW로 낮춰 thinking을 줄이고, 상한은 "thinking + 답" 크기로 1024를 잡았다. 최악의 경우 출력 1024토큰이고, Haiku 5.5 출력 단가로 호출 1번에 약 $0.0005다.
+  - 전역 설정 `max-tokens=500`은 호출별 옵션이 없을 때의 기본값으로 남겨 둔다.
 - 장애 시: 타임아웃 30초, 재시도 1회(`timeout=30s`, `max-retries=1`). 기본값(60초, 2회)이면 최악의 경우 3분 가까이 기다린 뒤에야 실패 응답을 받는다.
 
 ### 실패 응답
@@ -163,6 +167,10 @@
 - 502를 고른 이유: 우리 서버는 정상인데 상위(upstream) 서비스가 실패한 상황을 뜻하는 코드이기 때문이다. 500은 우리 서버의 버그와 구분되지 않고, 503은 우리 서버 자체가 일시적으로 사용 불가라는 뜻이며, 504는 시간 초과에만 해당한다. 화면 입장에서 원인별 처리가 다르지 않으므로 502 하나로 통일한다.
 - Spring AI·Anthropic SDK의 예외 종류가 문서에 정리되어 있지 않아, Service의 외부 호출 경계에서 `RuntimeException`을 모두 감싼다.
 - 외부 오류 메시지는 응답에 넣지 않고 cause까지 로그로만 남긴다. 인증 실패나 계정 상태 같은 내부 정보가 들어 있기 때문이다.
+- 응답은 `content()`가 아니라 `chatResponse()`로 받는다. `content()`는 본문만 돌려주므로 본문이 비었을 때 이유를 알 수 없다. 본문이 비면 종료 이유(finish reason)를 cause에 적는다(#10).
+  - 종료 이유가 `max_tokens`이면: "AI 응답이 출력 상한(max_tokens=1024)에 걸려 본문이 비었습니다."
+  - 그 외이면: "AI 응답 본문이 비어 있습니다. finishReason=<종료 이유>"
+  - 사용자 응답은 위의 502 고정 문구 그대로다.
 - 예외 이름을 AI 전용이 아닌 `ExternalServiceException`으로 둔 것은 `common`이 기능 패키지에 의존하지 않게 하고, 이후 다른 외부 연동에도 재사용하기 위해서다.
 
 ## AI 공지 검색
