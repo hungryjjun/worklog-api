@@ -83,6 +83,11 @@ class NoticeAiAnswerServiceTest {
 	 * 각 공지의 본문은 selectNotice로 조회되며, 제목은 "제목-번호", 본문은 "본문-번호"다.
 	 */
 	private void searchReturns(int count) {
+		searchReturns(count, CONDITION);
+	}
+
+	// 검색에 쓴 조건을 바꿔 가며 확인할 때 쓴다.
+	private void searchReturns(int count, NoticeAiSearchResponse.Condition condition) {
 		List<NoticeSummary> items = new ArrayList<>();
 		for (int i = 0; i < count; i++) {
 			long seq = 100 - i;
@@ -90,7 +95,7 @@ class NoticeAiAnswerServiceTest {
 			given(noticeMapper.selectNotice(seq)).willReturn(notice(seq, "제목-" + seq, "본문-" + seq));
 		}
 		given(noticeAiSearchService.search(QUESTION))
-				.willReturn(new NoticeAiSearchResponse(CONDITION, PageResponse.of(items, count, 1, 20), null));
+				.willReturn(new NoticeAiSearchResponse(condition, PageResponse.of(items, count, 1, 20), null));
 	}
 
 	private static Notice notice(long seq, String title, String content) {
@@ -189,6 +194,53 @@ class NoticeAiAnswerServiceTest {
 
 			String systemText = chatModel.lastPrompt.getSystemMessage().getText();
 			assertThat(systemText).contains("공지 내용만 근거", "공지에서 찾을 수 없습니다.", "한국어");
+		}
+
+		@Test
+		@DisplayName("B10 검색에 쓴 조건(기간, 구분)과 '이 조건으로 이미 찾은 공지'라는 문장을 공지보다 먼저 보낸다")
+		void searchConditionInUserMessage() {
+			// 사례(#11): "올해 정보보안 교육 장소"에서 답변용 AI가 "올해"가 이미 검색 기간에 반영된 줄 모르고
+			// "공지에서 찾을 수 없습니다."로 답했다. 검색 조건을 함께 알려 줘야 한다.
+			searchReturns(1);   // CONDITION: 기간 2026-01-01 ~ 2026-12-31, 구분 없음(null)
+
+			service.answer(QUESTION);
+
+			String userText = sentUserText();
+			assertThat(userText)
+					.contains("[검색 조건]")
+					// 날짜와 함께 질문의 어떤 표현이 이 기간이 됐는지 한글로 적는다.
+					.contains("기간: 2026-01-01 ~ 2026-12-31 (질문의 \"올해\")")
+					.contains("구분: 전체")
+					.contains("아래 공지들은 이 조건으로 이미 찾은 것이다.");
+			// AI가 공지를 읽기 전에 조건을 먼저 보도록 순서도 확인한다.
+			assertThat(userText.indexOf("[검색 조건]")).isLessThan(userText.indexOf("[공지]"));
+		}
+
+		@Test
+		@DisplayName("B10-2 구분은 코드와 한글을 함께 적고, 기간이 없으면 '지정 안 함'으로 적는다")
+		void categoryLabelAndNoPeriod() {
+			searchReturns(1, new NoticeAiSearchResponse.Condition("보안", "ALL", "IMPORTANT", null, null, null));
+
+			service.answer(QUESTION);
+
+			assertThat(sentUserText())
+					.contains("기간: 지정 안 함")
+					.contains("구분: IMPORTANT(중요)");
+		}
+
+		@Test
+		@DisplayName("B11 지시문에 '기간·구분 표현은 검색에 이미 반영됐다, 주제가 맞으면 답한다' 규칙을 넣고, '찾을 수 없습니다' 규칙은 그대로 둔다")
+		void conditionRuleInSystemPrompt() {
+			searchReturns(1);
+
+			service.answer(QUESTION);
+
+			String systemText = chatModel.lastPrompt.getSystemMessage().getText();
+			assertThat(systemText)
+					.contains("질문의 기간·구분 표현은 검색에 이미 반영됐다.")
+					.contains("공지가 질문의 주제와 맞으면 그 내용으로 답한다.")
+					// 기존 규칙: 지어내지 않도록 남겨 둔다.
+					.contains("공지에 답이 없으면 다른 말 없이 \"공지에서 찾을 수 없습니다.\"라고만 답한다.");
 		}
 
 		@Test
