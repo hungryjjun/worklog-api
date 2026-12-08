@@ -23,6 +23,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -30,9 +31,12 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.hungryjjun.worklogapi.common.ExternalServiceException;
 import com.hungryjjun.worklogapi.common.PageResponse;
+import com.hungryjjun.worklogapi.config.SecurityConfig;
 
 // 웹 계층만 띄우고 NoticeAiSearchService는 mock으로 대체한다. Claude API와 키 환경변수가 필요 없다.
+// @WebMvcTest는 직접 만든 보안 설정을 불러오지 않으므로, 운영과 같은 보안 설정을 직접 넣는다.
 @WebMvcTest(NoticeAiSearchController.class)
+@Import(SecurityConfig.class)
 class NoticeAiSearchControllerTest {
 
 	private static final String URL = "/api/notices/ai-search";

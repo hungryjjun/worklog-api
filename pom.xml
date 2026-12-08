@@ -73,6 +73,19 @@
 		    <scope>runtime</scope>
 		</dependency>
 
+		<!-- 로그인(세션), 비밀번호 BCrypt 암호화, 이후 역할별 접근 제한에 쓴다. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+
+		<!-- @WebMvcTest에서 보안 필터를 함께 띄워 테스트한다. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-test</artifactId>
+			<scope>test</scope>
+		</dependency>
+
 		<!-- Claude API 연동. 버전은 위 spring-ai-bom이 관리한다. -->
 		<dependency>
 			<groupId>org.springframework.ai</groupId>

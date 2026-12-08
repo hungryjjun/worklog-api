@@ -28,6 +28,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -35,9 +36,12 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.hungryjjun.worklogapi.common.ConflictException;
 import com.hungryjjun.worklogapi.common.PageResponse;
+import com.hungryjjun.worklogapi.config.SecurityConfig;
 
 // 웹 계층(Controller, ControllerAdvice)만 띄우고 Service는 mock으로 대체한다. DB가 필요 없다.
+// @WebMvcTest는 직접 만든 보안 설정을 불러오지 않으므로, 운영과 같은 보안 설정을 직접 넣는다.
 @WebMvcTest(NoticeController.class)
+@Import(SecurityConfig.class)
 class NoticeControllerTest {
 
 	private static final String URL = "/api/notices";
@@ -183,6 +187,22 @@ class NoticeControllerTest {
 					.andExpect(jsonPath("$.errors[0].message").value("구분은 GENERAL, IMPORTANT, HR 중 하나여야 합니다."));
 
 			assertServiceNotCalled();
+		}
+	}
+
+	@Nested
+	@DisplayName("로그인 없이 호출 (#13: 이번 이슈에서는 기존 API를 잠그지 않는다)")
+	class WithoutLogin {
+
+		@Test
+		@DisplayName("N1 로그인하지 않아도 공지 목록은 지금처럼 200이다")
+		void listWithoutLogin() throws Exception {
+			given(noticeService.getNoticeList(any())).willReturn(PageResponse.of(List.of(), 0, 1, 20));
+
+			// 세션(쿠키) 없이 부른다.
+			mockMvc.perform(get(URL))
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.totalCount").value(0));
 		}
 	}
 

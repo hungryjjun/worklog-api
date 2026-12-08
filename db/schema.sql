@@ -35,3 +35,20 @@ CREATE TABLE `notice` (
   `update_at` datetime DEFAULT NULL COMMENT '수정일시',
   PRIMARY KEY (`notice_seq`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='공지사항';
+
+CREATE TABLE `employee` (
+  `emp_no`        varchar(20)  NOT NULL                           COMMENT '사번',
+  `emp_nm`        varchar(50)  NOT NULL                           COMMENT '이름',
+  `password`      varchar(100) NOT NULL                           COMMENT '비밀번호(BCrypt)',
+  `dept_cd`       varchar(20)  DEFAULT NULL                       COMMENT '부서코드',
+  `position_cd`   varchar(20)  DEFAULT NULL                       COMMENT '직급코드',
+  `duty_cd`       varchar(20)  DEFAULT NULL                       COMMENT '직책코드',
+  `hire_dt`       date         DEFAULT NULL                       COMMENT '입사일',
+  `role`          varchar(20)  NOT NULL                           COMMENT '역할(USER, HR, ADMIN)',
+  `use_yn`        char(1)      NOT NULL DEFAULT 'Y'               COMMENT '재직여부',
+  `create_emp_no` varchar(20)  NOT NULL                           COMMENT '생성자 사번',
+  `create_at`     datetime     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '생성일시',
+  `update_emp_no` varchar(20)  DEFAULT NULL                       COMMENT '수정자 사번',
+  `update_at`     datetime     DEFAULT NULL                       COMMENT '수정일시',
+  PRIMARY KEY (`emp_no`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='사원';
