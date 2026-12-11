@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hungryjjun.worklogapi.auth.EmployeeMapper">
+
+	<!-- 재직 여부와 관계없이 조회한다. 재직 여부 판단은 AuthService가 한다. -->
+	<select id="selectEmployee" resultType="com.hungryjjun.worklogapi.auth.Employee">
+		SELECT emp_no
+		     , emp_nm
+		     , password
+		     , role
+		     , use_yn
+		  FROM employee
+		 WHERE emp_no = #{empNo}
+	</select>
+
+</mapper>

@@ -46,6 +46,13 @@ public class GlobalExceptionHandler {
 		return ResponseEntity.badRequest().body(body);
 	}
 
+	// 로그인 실패 등 인증 실패면 401을 반환한다. 메시지는 Service에서 사용자용 문구로 직접 작성한다.
+	@ExceptionHandler(UnauthorizedException.class)
+	public ResponseEntity<ErrorResponse> handleUnauthorized(UnauthorizedException e) {
+		ErrorResponse body = new ErrorResponse(HttpStatus.UNAUTHORIZED.value(), e.getMessage(), List.of());
+		return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(body);
+	}
+
 	// 중복 등록 등 데이터 상태와 충돌하면 409를 반환한다.
 	// ConflictException의 메시지는 Service에서 사용자용 문구로 직접 작성하므로 그대로 응답한다.
 	@ExceptionHandler(ConflictException.class)
