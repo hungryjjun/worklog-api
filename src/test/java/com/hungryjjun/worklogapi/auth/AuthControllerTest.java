@@ -6,7 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static com.hungryjjun.worklogapi.auth.CsrfTestSupport.xsrfToken;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -40,8 +40,8 @@ import jakarta.servlet.http.Cookie;
  * 웹 계층 + 운영과 같은 보안 설정(SecurityConfig) + 실제 AuthService로 테스트한다.
  * DB 대신 EmployeeMapper만 mock이다. 그래서 "틀린 비밀번호, 없는 사번, 사용 안 함"을 HTTP 응답까지 이어서 확인할 수 있다.
  * 세션은 MockHttpSession 하나를 여러 요청에 넘겨, 브라우저가 같은 쿠키로 요청을 이어 보내는 상황을 흉내 낸다.
- * POST에는 CSRF 토큰이 필요하다. csrf()는 Spring Security 테스트 도구가 올바른 토큰을 붙여 주는 것이고,
- * 화면과 같은 방식(쿠키 값을 헤더에 넣기)은 X3에서 직접 확인한다.
+ * POST에는 CSRF 토큰이 필요하다. xsrfToken()은 화면과 같은 방식(같은 값의 쿠키와 헤더)으로 토큰을 붙인다(CsrfTestSupport).
+ * 서버가 내려 준 쿠키 값을 그대로 헤더에 넣는 실제 흐름은 X3에서 확인한다.
  */
 @WebMvcTest(AuthController.class)
 @Import({ SecurityConfig.class, AuthService.class })
@@ -100,7 +100,7 @@ class AuthControllerTest {
 
 	// 올바른 CSRF 토큰을 붙인 로그인 요청. 로그인 자체를 확인하는 테스트는 이것을 쓴다.
 	private ResultActions login(MockHttpSession session, String empNo, String password) throws Exception {
-		return mockMvc.perform(loginRequest(session, empNo, password).with(csrf()));
+		return mockMvc.perform(loginRequest(session, empNo, password).with(xsrfToken()));
 	}
 
 	private ResultActions me(MockHttpSession session) throws Exception {
@@ -203,7 +203,7 @@ class AuthControllerTest {
 			MockHttpSession session = new MockHttpSession();
 			login(session, "900020", PASSWORD).andExpect(status().isOk());
 
-			mockMvc.perform(post(LOGOUT_URL).session(session).with(csrf()))
+			mockMvc.perform(post(LOGOUT_URL).session(session).with(xsrfToken()))
 					.andExpect(status().isNoContent());
 
 			assertThat(session.isInvalid()).as("세션이 삭제되어야 한다").isTrue();
@@ -213,7 +213,7 @@ class AuthControllerTest {
 		@Test
 		@DisplayName("O2 로그인하지 않고 로그아웃해도 204 (여러 번 눌러도 같은 결과)")
 		void logoutWithoutLogin() throws Exception {
-			mockMvc.perform(post(LOGOUT_URL).session(new MockHttpSession()).with(csrf()))
+			mockMvc.perform(post(LOGOUT_URL).session(new MockHttpSession()).with(xsrfToken()))
 					.andExpect(status().isNoContent());
 		}
 	}

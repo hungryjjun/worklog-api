@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static com.hungryjjun.worklogapi.auth.CsrfTestSupport.xsrfToken;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -50,7 +50,7 @@ class ChatControllerTest {
 
 	private ResultActions postJson(String json) throws Exception {
 		return mockMvc.perform(post(URL)
-				.with(csrf())
+				.with(xsrfToken())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(json));
 	}
