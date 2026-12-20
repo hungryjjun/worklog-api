@@ -1,5 +1,6 @@
 package com.hungryjjun.worklogapi.config;
 
+import java.io.IOException;
 import java.util.List;
 
 import org.springframework.context.annotation.Bean;
@@ -14,42 +15,59 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 import com.hungryjjun.worklogapi.common.ErrorResponse;
 
+import jakarta.servlet.http.HttpServletResponse;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 로그인(세션) 보안 설정. (docs/decisions.md "로그인" 참고)
- * #13에서는 기존 API를 잠그지 않는다. 로그인이 필요한 곳은 /api/auth/me 하나뿐이다.
+ * 로그인(세션)과 CSRF 보안 설정. (docs/decisions.md "로그인" 참고)
+ * 로그인 요청만 로그인 없이 쓸 수 있고, 나머지 API는 모두 로그인해야 쓸 수 있다. 역할별 제한은 아직 없다.
  */
 @Configuration
 public class SecurityConfig {
 
 	static final String LOGIN_REQUIRED_MESSAGE = "로그인이 필요합니다.";
+	static final String CSRF_DENIED_MESSAGE = "요청이 거부되었습니다. 새로고침 후 다시 시도해 주세요.";
 
 	@Bean
 	public SecurityFilterChain securityFilterChain(HttpSecurity http,
 			SecurityContextRepository securityContextRepository, ObjectMapper objectMapper) throws Exception {
 		http
-				// TODO(다음 이슈): 화면을 바꿀 때 CSRF 대비를 함께 켠다. 지금 켜면 기존 POST API가 모두 403이 된다.
-				.csrf(AbstractHttpConfigurer::disable)
+				/*
+				 * CSRF: 쿠키(XSRF-TOKEN)로 토큰을 주고, 화면이 요청 헤더(X-XSRF-TOKEN)로 돌려보내면 비교한다.
+				 * spa()는 HttpOnly를 끈 쿠키 저장소(화면 JS가 쿠키를 읽어야 하므로)와, 헤더의 토큰 값을 그대로 비교하는 처리를 설정한다.
+				 * 검사 대상은 기본값대로 GET, HEAD, OPTIONS, TRACE를 뺀 요청(POST, PUT, DELETE 등)이다. 로그인·로그아웃도 포함된다.
+				 */
+				.csrf(csrf -> csrf.spa())
+				// spa()는 토큰을 미리 만들지 않으므로, 모든 응답(401 포함)에 쿠키가 실리도록 토큰을 꺼내는 필터를 붙인다.
+				.addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
 				// WebConfig의 CORS 설정을 보안 필터에서도 쓴다. 로그인 확인보다 먼저 처리해야
 				// 쿠키 없이 오는 사전 요청(preflight)이 401로 막히지 않는다.
 				.cors(Customizer.withDefaults())
 				// 로그인 정보는 세션에만 저장한다. AuthController도 같은 저장소를 쓴다.
 				.securityContext(context -> context.securityContextRepository(securityContextRepository))
 				.authorizeHttpRequests(auth -> auth
-						.requestMatchers("/api/auth/me").authenticated()
-						.anyRequest().permitAll())
-				// 로그인 화면으로 보내는 기본 동작 대신 JSON 401을 돌려준다.
-				.exceptionHandling(e -> e.authenticationEntryPoint(loginRequired(objectMapper)))
+						.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+						.anyRequest().authenticated())
+				.exceptionHandling(e -> e
+						// 로그인 화면으로 보내는 기본 동작 대신 JSON 401을 돌려준다.
+						.authenticationEntryPoint(loginRequired(objectMapper))
+						// CSRF 토큰이 없거나 틀리면 JSON 403을 돌려준다. CsrfFilter도 이 처리기를 쓴다.
+						.accessDeniedHandler(csrfDenied(objectMapper)))
 				// 401 뒤에 원래 요청을 세션에 저장해 두는 기능. 화면 이동이 없는 API라 필요 없고, 쓸데없이 세션을 만든다.
 				.requestCache(cache -> cache.disable())
+				/*
+				 * 로그아웃은 로그인 확인보다 앞의 필터에서 처리된다. 그래서 로그인하지 않고 불러도 204다(지울 세션이 없을 뿐 위험하지 않다).
+				 * CSRF 검사는 로그아웃 필터보다 앞이라 그대로 적용된다.
+				 */
 				.logout(logout -> logout
 						.logoutRequestMatcher(PathPatternRequestMatcher.withDefaults()
 								.matcher(HttpMethod.POST, "/api/auth/logout"))
@@ -72,14 +90,26 @@ public class SecurityConfig {
 		return new BCryptPasswordEncoder();
 	}
 
-	// 다른 오류와 같은 ErrorResponse 형식으로 401을 쓴다. 필터 단계라 GlobalExceptionHandler를 거치지 않는다.
+	// 필터 단계의 오류라 GlobalExceptionHandler를 거치지 않는다. 그래서 같은 ErrorResponse 형식을 여기서 직접 쓴다.
 	private static AuthenticationEntryPoint loginRequired(ObjectMapper objectMapper) {
-		return (request, response, authException) -> {
-			response.setStatus(HttpStatus.UNAUTHORIZED.value());
-			response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-			response.setCharacterEncoding("UTF-8");
-			objectMapper.writeValue(response.getOutputStream(),
-					new ErrorResponse(HttpStatus.UNAUTHORIZED.value(), LOGIN_REQUIRED_MESSAGE, List.of()));
-		};
+		return (request, response, authException) ->
+				writeError(response, objectMapper, HttpStatus.UNAUTHORIZED, LOGIN_REQUIRED_MESSAGE);
+	}
+
+	/*
+	 * 지금은 역할별 제한이 없어서 403은 CSRF 실패에서만 난다. 그래서 문구를 CSRF 기준으로 쓴다.
+	 * 역할별 제한을 추가하면 권한 부족과 CSRF 실패를 나눠 문구를 다시 정한다.
+	 */
+	private static AccessDeniedHandler csrfDenied(ObjectMapper objectMapper) {
+		return (request, response, accessDeniedException) ->
+				writeError(response, objectMapper, HttpStatus.FORBIDDEN, CSRF_DENIED_MESSAGE);
+	}
+
+	private static void writeError(HttpServletResponse response, ObjectMapper objectMapper, HttpStatus status,
+			String message) throws IOException {
+		response.setStatus(status.value());
+		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+		response.setCharacterEncoding("UTF-8");
+		objectMapper.writeValue(response.getOutputStream(), new ErrorResponse(status.value(), message, List.of()));
 	}
 }
