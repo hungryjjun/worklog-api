@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -30,18 +31,22 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithAnonymousUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
+import com.hungryjjun.worklogapi.auth.WithLoginUser;
 import com.hungryjjun.worklogapi.common.ConflictException;
 import com.hungryjjun.worklogapi.common.PageResponse;
 import com.hungryjjun.worklogapi.config.SecurityConfig;
 
 // 웹 계층(Controller, ControllerAdvice)만 띄우고 Service는 mock으로 대체한다. DB가 필요 없다.
 // @WebMvcTest는 직접 만든 보안 설정을 불러오지 않으므로, 운영과 같은 보안 설정을 직접 넣는다.
+// 공지 API는 로그인해야 쓸 수 있으므로 모든 테스트를 로그인한 상태로 실행하고, POST에는 CSRF 토큰을 붙인다.
 @WebMvcTest(NoticeController.class)
 @Import(SecurityConfig.class)
+@WithLoginUser
 class NoticeControllerTest {
 
 	private static final String URL = "/api/notices";
@@ -54,6 +59,7 @@ class NoticeControllerTest {
 
 	private ResultActions postJson(String json) throws Exception {
 		return mockMvc.perform(post(URL)
+				.with(csrf())
 				.contentType(MediaType.APPLICATION_JSON)
 				.content(json));
 	}
@@ -191,18 +197,54 @@ class NoticeControllerTest {
 	}
 
 	@Nested
-	@DisplayName("로그인 없이 호출 (#13: 이번 이슈에서는 기존 API를 잠그지 않는다)")
-	class WithoutLogin {
+	@DisplayName("로그인과 CSRF: 공지 API는 로그인해야 쓸 수 있고, POST에는 CSRF 토큰이 필요하다")
+	class LoginAndCsrf {
 
 		@Test
-		@DisplayName("N1 로그인하지 않아도 공지 목록은 지금처럼 200이다")
+		@WithAnonymousUser
+		@DisplayName("N1 로그인하지 않고 공지 목록을 부르면 401 JSON")
 		void listWithoutLogin() throws Exception {
+			mockMvc.perform(get(URL))
+					.andExpect(status().isUnauthorized())
+					.andExpect(jsonPath("$.status").value(401))
+					.andExpect(jsonPath("$.message").value("로그인이 필요합니다."))
+					.andExpect(jsonPath("$.errors", hasSize(0)));
+
+			verify(noticeService, never()).getNoticeList(any());
+		}
+
+		@Test
+		@DisplayName("N2 로그인한 뒤 공지 목록을 부르면 200")
+		void listWithLogin() throws Exception {
 			given(noticeService.getNoticeList(any())).willReturn(PageResponse.of(List.of(), 0, 1, 20));
 
-			// 세션(쿠키) 없이 부른다.
 			mockMvc.perform(get(URL))
 					.andExpect(status().isOk())
 					.andExpect(jsonPath("$.totalCount").value(0));
+		}
+
+		@Test
+		@DisplayName("N3 로그인했어도 CSRF 헤더 없이 공지를 등록하면 403 JSON이고, 등록하지 않는다")
+		void createWithoutCsrf() throws Exception {
+			mockMvc.perform(post(URL)
+					.contentType(MediaType.APPLICATION_JSON)
+					.content(body("GENERAL", "제목", "내용", "E001")))
+					.andExpect(status().isForbidden())
+					.andExpect(jsonPath("$.status").value(403))
+					.andExpect(jsonPath("$.message").value("요청이 거부되었습니다. 새로고침 후 다시 시도해 주세요."))
+					.andExpect(jsonPath("$.errors", hasSize(0)));
+
+			assertServiceNotCalled();
+		}
+
+		@Test
+		@DisplayName("N4 로그인하고 CSRF 헤더를 붙여 공지를 등록하면 201")
+		void createWithCsrf() throws Exception {
+			given(noticeService.createNotice(any())).willReturn(1L);
+
+			postJson(body("GENERAL", "제목", "내용", "E001"))
+					.andExpect(status().isCreated())
+					.andExpect(jsonPath("$.noticeSeq").value(1));
 		}
 	}
 
@@ -506,7 +548,7 @@ class NoticeControllerTest {
 		@Test
 		@DisplayName("#12 본문이 없으면 400")
 		void emptyBody() throws Exception {
-			assertNotReadable(mockMvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON)));
+			assertNotReadable(mockMvc.perform(post(URL).with(csrf()).contentType(MediaType.APPLICATION_JSON)));
 		}
 
 		@Test
