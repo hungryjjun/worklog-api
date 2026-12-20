@@ -64,3 +64,7 @@ MyBatis conventions (from `application.properties`):
 - 작업이 끝나면 커밋 메시지 예시를 제안한다. `feat:`, `fix:`, `docs:` 형식에 한국어 설명과 이슈 번호를 붙인다. 예: `feat: 공지사항 등록 API 추가 (closes #2)`
 - `git commit`, `git push`는 실행하지 않는다. 사용자가 직접 한다.
 - 불확실하거나 선택지가 있으면 먼저 질문한다.
+
+## 언어
+
+- 설명, 계획, 질문, 보고는 모두 한국어로 쓴다.
