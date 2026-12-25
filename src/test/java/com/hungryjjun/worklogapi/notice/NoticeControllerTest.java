@@ -64,26 +64,94 @@ class NoticeControllerTest {
 				.content(json));
 	}
 
-	private static String body(String category, String title, String content, String createEmpNo) {
+	// 등록자 사번은 본문에 넣지 않는다. 서버가 로그인 사용자의 사번을 쓴다(#12).
+	private static String body(String category, String title, String content) {
 		return """
-				{"category": "%s", "title": "%s", "content": "%s", "createEmpNo": "%s"}
-				""".formatted(category, title, content, createEmpNo);
+				{"category": "%s", "title": "%s", "content": "%s"}
+				""".formatted(category, title, content);
 	}
 
 	private void assertServiceNotCalled() {
-		verify(noticeService, never()).createNotice(any());
+		verify(noticeService, never()).createNotice(any(), any());
+	}
+
+	// Service에 넘어간 등록자 사번을 꺼낸다.
+	private String createdEmpNo() {
+		ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+		verify(noticeService).createNotice(any(), captor.capture());
+		return captor.getValue();
 	}
 
 	@Nested
+	@DisplayName("등록 권한과 등록자 (#12): 등록은 HR·ADMIN만, 등록자는 로그인한 사람")
+	class CreatePermission {
+
+		@Test
+		@WithLoginUser(empNo = "900021", name = "인사담당자", role = "HR")
+		@DisplayName("R1 HR로 등록하면 201이고, 등록자 사번은 로그인한 HR 사용자의 사번이다")
+		void hrCanCreate() throws Exception {
+			given(noticeService.createNotice(any(), any())).willReturn(1L);
+
+			postJson(body("GENERAL", "제목", "내용"))
+					.andExpect(status().isCreated())
+					.andExpect(jsonPath("$.noticeSeq").value(1));
+
+			assertThat(createdEmpNo()).isEqualTo("900021");
+		}
+
+		@Test
+		@WithLoginUser(empNo = "900021", name = "인사담당자", role = "HR")
+		@DisplayName("R2 본문에 다른 사번(999999)을 넣어 보내도 로그인한 사용자의 사번으로 등록한다")
+		void ignoreEmpNoInBody() throws Exception {
+			given(noticeService.createNotice(any(), any())).willReturn(1L);
+
+			postJson("""
+					{"category": "GENERAL", "title": "제목", "content": "내용", "createEmpNo": "999999"}
+					""")
+					.andExpect(status().isCreated());
+
+			assertThat(createdEmpNo()).isEqualTo("900021");
+		}
+
+		@Test
+		@WithLoginUser(empNo = "900020", name = "관리자", role = "ADMIN")
+		@DisplayName("R3 ADMIN으로 등록하면 201이고, 등록자 사번은 ADMIN 사용자의 사번이다")
+		void adminCanCreate() throws Exception {
+			given(noticeService.createNotice(any(), any())).willReturn(1L);
+
+			postJson(body("GENERAL", "제목", "내용"))
+					.andExpect(status().isCreated());
+
+			assertThat(createdEmpNo()).isEqualTo("900020");
+		}
+
+		@Test
+		@WithLoginUser(empNo = "900022", name = "일반사용자", role = "USER")
+		@DisplayName("R4 USER로 등록하면 403 '권한이 없습니다.'이고 등록하지 않는다 (CSRF 실패 문구와 다르다)")
+		void userCannotCreate() throws Exception {
+			// CSRF 토큰은 올바르게 붙인다. 막히는 이유가 권한뿐이어야 한다.
+			postJson(body("GENERAL", "제목", "내용"))
+					.andExpect(status().isForbidden())
+					.andExpect(jsonPath("$.status").value(403))
+					.andExpect(jsonPath("$.message").value("권한이 없습니다."))
+					.andExpect(jsonPath("$.errors", hasSize(0)));
+
+			assertServiceNotCalled();
+		}
+	}
+
+	// 등록 테스트는 등록 권한이 있는 HR로 로그인한다. 클래스 기본값(USER)으로는 403이 된다.
+	@Nested
 	@DisplayName("정상 등록")
+	@WithLoginUser(empNo = "900021", name = "인사담당자", role = "HR")
 	class Success {
 
 		@Test
 		@DisplayName("#1 모든 값이 올바르면 201과 noticeSeq를 반환한다")
 		void createNotice() throws Exception {
-			given(noticeService.createNotice(any())).willReturn(1L);
+			given(noticeService.createNotice(any(), any())).willReturn(1L);
 
-			postJson(body("GENERAL", "제목", "내용", "E001"))
+			postJson(body("GENERAL", "제목", "내용"))
 					.andExpect(status().isCreated())
 					.andExpect(jsonPath("$.noticeSeq").value(1));
 		}
@@ -91,29 +159,30 @@ class NoticeControllerTest {
 		@Test
 		@DisplayName("#5 제목이 정확히 200자면 통과한다")
 		void titleMaxLength() throws Exception {
-			given(noticeService.createNotice(any())).willReturn(1L);
+			given(noticeService.createNotice(any(), any())).willReturn(1L);
 
-			postJson(body("GENERAL", "가".repeat(200), "내용", "E001"))
+			postJson(body("GENERAL", "가".repeat(200), "내용"))
 					.andExpect(status().isCreated());
 		}
 	}
 
 	@Nested
 	@DisplayName("입력값 검증 실패")
+	@WithLoginUser(empNo = "900021", name = "인사담당자", role = "HR")
 	class Validation {
 
+		// #12: 등록자 사번을 본문에서 받지 않게 되어 오류가 4건에서 3건으로 줄었다.
 		@Test
-		@DisplayName("#2 모든 필드가 없으면 4건의 오류를 반환한다")
+		@DisplayName("#2 모든 필드가 없으면 3건의 오류를 반환한다")
 		void allFieldsMissing() throws Exception {
 			postJson("{}")
 					.andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.status").value(400))
 					.andExpect(jsonPath("$.message").value("입력값이 올바르지 않습니다."))
-					.andExpect(jsonPath("$.errors", hasSize(4)))
+					.andExpect(jsonPath("$.errors", hasSize(3)))
 					.andExpect(jsonPath("$.errors[*].message", hasItem("구분은 필수입니다.")))
 					.andExpect(jsonPath("$.errors[*].message", hasItem("제목은 필수입니다.")))
-					.andExpect(jsonPath("$.errors[*].message", hasItem("내용은 필수입니다.")))
-					.andExpect(jsonPath("$.errors[*].message", hasItem("등록자 사번은 필수입니다.")));
+					.andExpect(jsonPath("$.errors[*].message", hasItem("내용은 필수입니다.")));
 
 			assertServiceNotCalled();
 		}
@@ -121,7 +190,7 @@ class NoticeControllerTest {
 		@Test
 		@DisplayName("#3 제목이 빈 문자열이면 필수 오류")
 		void titleEmpty() throws Exception {
-			postJson(body("GENERAL", "", "내용", "E001"))
+			postJson(body("GENERAL", "", "내용"))
 					.andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.errors", hasSize(1)))
 					.andExpect(jsonPath("$.errors[0].field").value("title"))
@@ -133,7 +202,7 @@ class NoticeControllerTest {
 		@Test
 		@DisplayName("#4 제목이 공백만 있으면 필수 오류")
 		void titleBlank() throws Exception {
-			postJson(body("GENERAL", "   ", "내용", "E001"))
+			postJson(body("GENERAL", "   ", "내용"))
 					.andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.errors", hasSize(1)))
 					.andExpect(jsonPath("$.errors[0].field").value("title"))
@@ -145,7 +214,7 @@ class NoticeControllerTest {
 		@Test
 		@DisplayName("#6 제목이 201자면 길이 오류")
 		void titleTooLong() throws Exception {
-			postJson(body("GENERAL", "가".repeat(201), "내용", "E001"))
+			postJson(body("GENERAL", "가".repeat(201), "내용"))
 					.andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.errors", hasSize(1)))
 					.andExpect(jsonPath("$.errors[0].field").value("title"))
@@ -175,7 +244,7 @@ class NoticeControllerTest {
 		@Test
 		@DisplayName("#10 구분이 빈 문자열이면 필수 오류와 형식 오류가 모두 나온다")
 		void categoryEmpty() throws Exception {
-			postJson(body("", "제목", "내용", "E001"))
+			postJson(body("", "제목", "내용"))
 					.andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.errors", hasSize(2)))
 					.andExpect(jsonPath("$.errors[?(@.field == 'category')]", hasSize(2)))
@@ -186,7 +255,7 @@ class NoticeControllerTest {
 		}
 
 		private void assertCategoryPatternError(String category) throws Exception {
-			postJson(body(category, "제목", "내용", "E001"))
+			postJson(body(category, "제목", "내용"))
 					.andExpect(status().isBadRequest())
 					.andExpect(jsonPath("$.errors", hasSize(1)))
 					.andExpect(jsonPath("$.errors[0].field").value("category"))
@@ -223,12 +292,14 @@ class NoticeControllerTest {
 					.andExpect(jsonPath("$.totalCount").value(0));
 		}
 
+		// 등록 권한이 있는 HR이어도 CSRF 토큰이 없으면 막힌다(#12에서 HR로 바꿈).
 		@Test
+		@WithLoginUser(empNo = "900021", name = "인사담당자", role = "HR")
 		@DisplayName("N3 로그인했어도 CSRF 헤더 없이 공지를 등록하면 403 JSON이고, 등록하지 않는다")
 		void createWithoutCsrf() throws Exception {
 			mockMvc.perform(post(URL)
 					.contentType(MediaType.APPLICATION_JSON)
-					.content(body("GENERAL", "제목", "내용", "E001")))
+					.content(body("GENERAL", "제목", "내용")))
 					.andExpect(status().isForbidden())
 					.andExpect(jsonPath("$.status").value(403))
 					.andExpect(jsonPath("$.message").value("요청이 거부되었습니다. 새로고침 후 다시 시도해 주세요."))
@@ -237,12 +308,14 @@ class NoticeControllerTest {
 			assertServiceNotCalled();
 		}
 
+		// 등록 권한이 있는 HR로 로그인한다(#12에서 HR로 바꿈).
 		@Test
+		@WithLoginUser(empNo = "900021", name = "인사담당자", role = "HR")
 		@DisplayName("N4 로그인하고 CSRF 헤더를 붙여 공지를 등록하면 201")
 		void createWithCsrf() throws Exception {
-			given(noticeService.createNotice(any())).willReturn(1L);
+			given(noticeService.createNotice(any(), any())).willReturn(1L);
 
-			postJson(body("GENERAL", "제목", "내용", "E001"))
+			postJson(body("GENERAL", "제목", "내용"))
 					.andExpect(status().isCreated())
 					.andExpect(jsonPath("$.noticeSeq").value(1));
 		}
@@ -519,15 +592,16 @@ class NoticeControllerTest {
 
 	@Nested
 	@DisplayName("중복 등록")
+	@WithLoginUser(empNo = "900021", name = "인사담당자", role = "HR")
 	class Conflict {
 
 		@Test
 		@DisplayName("#15 Service가 ConflictException을 던지면 409와 메시지를 반환한다")
 		void duplicateNotice() throws Exception {
-			given(noticeService.createNotice(any()))
+			given(noticeService.createNotice(any(), any()))
 					.willThrow(new ConflictException("같은 내용의 공지가 방금 등록되었습니다. 잠시 후 다시 시도해 주세요."));
 
-			postJson(body("GENERAL", "제목", "내용", "E001"))
+			postJson(body("GENERAL", "제목", "내용"))
 					.andExpect(status().isConflict())
 					.andExpect(jsonPath("$.status").value(409))
 					.andExpect(jsonPath("$.message").value("같은 내용의 공지가 방금 등록되었습니다. 잠시 후 다시 시도해 주세요."))
@@ -537,6 +611,7 @@ class NoticeControllerTest {
 
 	@Nested
 	@DisplayName("요청 본문 해석 실패")
+	@WithLoginUser(empNo = "900021", name = "인사담당자", role = "HR")
 	class NotReadable {
 
 		@Test
@@ -555,7 +630,7 @@ class NoticeControllerTest {
 		@DisplayName("#13 문자열 필드에 객체가 오면 400")
 		void typeMismatch() throws Exception {
 			assertNotReadable(postJson("""
-					{"category": "GENERAL", "title": {"a": 1}, "content": "내용", "createEmpNo": "E001"}
+					{"category": "GENERAL", "title": {"a": 1}, "content": "내용"}
 					"""));
 		}
 

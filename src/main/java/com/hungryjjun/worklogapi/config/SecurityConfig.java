@@ -19,6 +19,7 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
@@ -29,13 +30,15 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * 로그인(세션)과 CSRF 보안 설정. (docs/decisions.md "로그인" 참고)
- * 로그인 요청만 로그인 없이 쓸 수 있고, 나머지 API는 모두 로그인해야 쓸 수 있다. 역할별 제한은 아직 없다.
+ * 로그인 요청만 로그인 없이 쓸 수 있고, 나머지 API는 모두 로그인해야 쓸 수 있다.
+ * 공지 등록은 HR·ADMIN만 할 수 있다.
  */
 @Configuration
 public class SecurityConfig {
 
 	static final String LOGIN_REQUIRED_MESSAGE = "로그인이 필요합니다.";
 	static final String CSRF_DENIED_MESSAGE = "요청이 거부되었습니다. 새로고침 후 다시 시도해 주세요.";
+	static final String FORBIDDEN_MESSAGE = "권한이 없습니다.";
 
 	@Bean
 	public SecurityFilterChain securityFilterChain(HttpSecurity http,
@@ -56,12 +59,16 @@ public class SecurityConfig {
 				.securityContext(context -> context.securityContextRepository(securityContextRepository))
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
+						// 공지 등록은 HR·ADMIN만 한다. 규칙은 위에서부터 처음 맞는 것 하나만 적용되므로 anyRequest()보다 앞에 둔다.
+						// 경로가 정확히 같을 때만 맞아서 /api/notices/ai-search, ai-answer는 해당하지 않는다.
+						// hasAnyRole("HR")은 권한 "ROLE_HR"을 찾는다(로그인 때 역할에 ROLE_을 붙여 저장했다).
+						.requestMatchers(HttpMethod.POST, "/api/notices").hasAnyRole("HR", "ADMIN")
 						.anyRequest().authenticated())
 				.exceptionHandling(e -> e
 						// 로그인 화면으로 보내는 기본 동작 대신 JSON 401을 돌려준다.
 						.authenticationEntryPoint(loginRequired(objectMapper))
-						// CSRF 토큰이 없거나 틀리면 JSON 403을 돌려준다. CsrfFilter도 이 처리기를 쓴다.
-						.accessDeniedHandler(csrfDenied(objectMapper)))
+						// CSRF 실패와 권한 부족을 JSON 403으로 돌려준다. CsrfFilter도 이 처리기를 쓴다.
+						.accessDeniedHandler(accessDenied(objectMapper)))
 				// 401 뒤에 원래 요청을 세션에 저장해 두는 기능. 화면 이동이 없는 API라 필요 없고, 쓸데없이 세션을 만든다.
 				.requestCache(cache -> cache.disable())
 				/*
@@ -97,12 +104,18 @@ public class SecurityConfig {
 	}
 
 	/*
-	 * 지금은 역할별 제한이 없어서 403은 CSRF 실패에서만 난다. 그래서 문구를 CSRF 기준으로 쓴다.
-	 * 역할별 제한을 추가하면 권한 부족과 CSRF 실패를 나눠 문구를 다시 정한다.
+	 * 403은 두 곳에서 난다. 예외 종류로 문구를 나눈다.
+	 * - CsrfFilter: 토큰이 없거나(MissingCsrfTokenException) 틀리면(InvalidCsrfTokenException) 둘 다 CsrfException이다.
+	 * - 권한 확인(AuthorizationFilter): 역할이 모자라면 AuthorizationDeniedException이다.
+	 * CsrfFilter가 권한 확인보다 앞이라, 토큰이 없으면 역할과 관계없이 CSRF 문구가 나간다.
 	 */
-	private static AccessDeniedHandler csrfDenied(ObjectMapper objectMapper) {
-		return (request, response, accessDeniedException) ->
-				writeError(response, objectMapper, HttpStatus.FORBIDDEN, CSRF_DENIED_MESSAGE);
+	private static AccessDeniedHandler accessDenied(ObjectMapper objectMapper) {
+		return (request, response, accessDeniedException) -> {
+			String message = (accessDeniedException instanceof CsrfException)
+					? CSRF_DENIED_MESSAGE
+					: FORBIDDEN_MESSAGE;
+			writeError(response, objectMapper, HttpStatus.FORBIDDEN, message);
+		};
 	}
 
 	private static void writeError(HttpServletResponse response, ObjectMapper objectMapper, HttpStatus status,

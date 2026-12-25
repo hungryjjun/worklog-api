@@ -14,8 +14,6 @@ public record NoticeCreateRequest(
 		String title,
 
 		@NotBlank(message = "내용은 필수입니다.")
-		String content,
-
-		@NotBlank(message = "등록자 사번은 필수입니다.")
-		String createEmpNo
+		String content
 ) {}
+// 등록자 사번은 요청 본문에서 받지 않는다. 화면이 보내도 무시되고(모르는 필드는 버린다), 세션의 로그인 사용자 사번을 쓴다.

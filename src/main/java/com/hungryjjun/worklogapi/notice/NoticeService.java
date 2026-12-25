@@ -35,12 +35,13 @@ public class NoticeService {
 		return PageResponse.of(items, totalCount, request.page(), request.size());
 	}
 	
-	public Long createNotice(NoticeCreateRequest request) {
+	// createEmpNo는 요청 본문이 아니라 세션의 로그인 사용자 사번이다(Controller가 넘긴다).
+	public Long createNotice(NoticeCreateRequest request, String createEmpNo) {
 		Notice notice = new Notice();
 		notice.setCategory(request.category());
 		notice.setTitle(request.title());
 		notice.setContent(request.content());
-		notice.setCreateEmpNo(request.createEmpNo());
+		notice.setCreateEmpNo(createEmpNo);
 
 		// 동시에 도착한 요청은 둘 다 통과할 수 있다 (docs/decisions.md 참고).
 		if (noticeMapper.existsRecentDuplicate(notice)) {

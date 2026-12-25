@@ -35,7 +35,9 @@ class NoticeServiceTest {
 
 	private NoticeService noticeService;
 
-	private final NoticeCreateRequest request = new NoticeCreateRequest("GENERAL", "제목", "내용", "E001");
+	private final NoticeCreateRequest request = new NoticeCreateRequest("GENERAL", "제목", "내용");
+	// 등록자 사번은 요청 본문이 아니라 로그인 사용자에서 온다(Controller가 넘긴다).
+	private static final String LOGIN_EMP_NO = "E001";
 
 	@BeforeEach
 	void setUp() {
@@ -152,7 +154,7 @@ class NoticeServiceTest {
 				return 1;
 			});
 
-			Long noticeSeq = noticeService.createNotice(request);
+			Long noticeSeq = noticeService.createNotice(request, LOGIN_EMP_NO);
 
 			assertThat(noticeSeq).isEqualTo(10L);
 			verify(noticeMapper).insertNotice(any(Notice.class));
@@ -163,7 +165,7 @@ class NoticeServiceTest {
 		void rejectWhenDuplicate() {
 			given(noticeMapper.existsRecentDuplicate(any(Notice.class))).willReturn(true);
 
-			assertThatThrownBy(() -> noticeService.createNotice(request))
+			assertThatThrownBy(() -> noticeService.createNotice(request, LOGIN_EMP_NO))
 					.isInstanceOf(ConflictException.class)
 					.hasMessage("같은 내용의 공지가 방금 등록되었습니다. 잠시 후 다시 시도해 주세요.");
 
@@ -175,7 +177,7 @@ class NoticeServiceTest {
 		void passRequestValuesToDuplicateCheck() {
 			given(noticeMapper.existsRecentDuplicate(any(Notice.class))).willReturn(false);
 
-			noticeService.createNotice(request);
+			noticeService.createNotice(request, LOGIN_EMP_NO);
 
 			ArgumentCaptor<Notice> captor = ArgumentCaptor.forClass(Notice.class);
 			verify(noticeMapper).existsRecentDuplicate(captor.capture());
@@ -183,6 +185,19 @@ class NoticeServiceTest {
 			assertThat(checked.getCreateEmpNo()).isEqualTo("E001");
 			assertThat(checked.getTitle()).isEqualTo("제목");
 			assertThat(checked.getContent()).isEqualTo("내용");
+		}
+
+		@Test
+		@DisplayName("S4 인자로 받은 로그인 사용자 사번을 등록자(create_emp_no)로 저장한다")
+		void saveLoginEmpNoAsCreator() {
+			given(noticeMapper.existsRecentDuplicate(any(Notice.class))).willReturn(false);
+
+			noticeService.createNotice(request, "900021");
+
+			// 실제 INSERT는 MyBatis가 하므로, Mapper에 넘긴 Notice의 값까지만 확인한다.
+			ArgumentCaptor<Notice> captor = ArgumentCaptor.forClass(Notice.class);
+			verify(noticeMapper).insertNotice(captor.capture());
+			assertThat(captor.getValue().getCreateEmpNo()).isEqualTo("900021");
 		}
 	}
 }

@@ -4,6 +4,7 @@ import java.util.Map;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.hungryjjun.worklogapi.auth.LoginUser;
 import com.hungryjjun.worklogapi.common.PageResponse;
 
 import jakarta.validation.Valid;
@@ -38,9 +40,11 @@ public class NoticeController {
 				.orElse(ResponseEntity.notFound().build());
 	}
 	
+	// 등록 권한(HR·ADMIN)은 SecurityConfig에서 확인한다. 등록자는 세션의 로그인 사용자다.
 	@PostMapping
-	public ResponseEntity<Map<String, Long>> createNotice(@Valid @RequestBody NoticeCreateRequest request) {
-		Long noticeSeq = noticeService.createNotice(request);
+	public ResponseEntity<Map<String, Long>> createNotice(@Valid @RequestBody NoticeCreateRequest request,
+			@AuthenticationPrincipal LoginUser user) {
+		Long noticeSeq = noticeService.createNotice(request, user.empNo());
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("noticeSeq", noticeSeq));
 	}
 }
