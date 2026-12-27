@@ -68,6 +68,11 @@ public class NoticeService {
 		return Optional.ofNullable(noticeMapper.selectNotice(noticeSeq));
 	}
 
+	// TODO(#12) 껍데기: 아직 삭제하지 않는다.
+	public int deleteNotices(List<Long> noticeSeqs, String updateEmpNo) {
+		return 0;
+	}
+
 	@Transactional
 	public Optional<Notice> getNotice(Long noticeSeq) {
 		if (noticeMapper.updateViewCnt(noticeSeq) == 0) {

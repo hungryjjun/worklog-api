@@ -14,6 +14,7 @@ public interface NoticeMapper {
 	int insertNotice(Notice notice);
 	Notice selectNotice(Long noticeSeq);
 	int updateNotice(Notice notice);
+	int deleteNotices(@Param("noticeSeqs") List<Long> noticeSeqs, @Param("updateEmpNo") String updateEmpNo);
 	int updateViewCnt(Long noticeSeq);
 	boolean existsRecentDuplicate(Notice notice);
 }

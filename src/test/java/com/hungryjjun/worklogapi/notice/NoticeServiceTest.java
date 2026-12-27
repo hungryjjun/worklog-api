@@ -140,6 +140,14 @@ class NoticeServiceTest {
 		}
 	}
 
+	@Test
+	@DisplayName("X10 삭제할 번호와 로그인 사용자 사번을 Mapper에 넘기고, 삭제된 건수를 반환한다")
+	void deleteNotices() {
+		given(noticeMapper.deleteNotices(List.of(137L, 136L), "900021")).willReturn(2);
+
+		assertThat(noticeService.deleteNotices(List.of(137L, 136L), "900021")).isEqualTo(2);
+	}
+
 	@Nested
 	@DisplayName("공지 수정 (#12)")
 	class UpdateNotice {

@@ -5,6 +5,7 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,6 +48,13 @@ public class NoticeController {
 			@AuthenticationPrincipal LoginUser user) {
 		Long noticeSeq = noticeService.createNotice(request, user.empNo());
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("noticeSeq", noticeSeq));
+	}
+
+	// TODO(#12) 껍데기: Service를 아직 부르지 않는다.
+	@DeleteMapping
+	public Map<String, Integer> deleteNotices(@Valid @ModelAttribute NoticeDeleteRequest request,
+			@AuthenticationPrincipal LoginUser user) {
+		return Map.of("deletedCount", 0);
 	}
 
 	// 수정 권한(HR·ADMIN)은 SecurityConfig에서 확인한다. 화면이 다시 조회하지 않도록 수정된 상세를 돌려준다.

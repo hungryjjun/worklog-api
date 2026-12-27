@@ -10,6 +10,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static com.hungryjjun.worklogapi.auth.CsrfTestSupport.xsrfToken;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -289,6 +290,123 @@ class NoticeControllerTest {
 					.andExpect(jsonPath("$.message").value("요청이 거부되었습니다. 새로고침 후 다시 시도해 주세요."));
 
 			assertUpdateNotCalled();
+		}
+	}
+
+	@Nested
+	@DisplayName("공지 삭제 (#12): 삭제는 HR·ADMIN만, 한 건도 여러 건도 같은 API")
+	@WithLoginUser(empNo = "900021", name = "인사담당자", role = "HR")
+	class Delete {
+
+		private ResultActions deleteNotices(String noticeSeqs) throws Exception {
+			return mockMvc.perform(delete(URL).param("noticeSeqs", noticeSeqs).with(xsrfToken()));
+		}
+
+		private void assertDeleteNotCalled() {
+			verify(noticeService, never()).deleteNotices(any(), any());
+		}
+
+		@Test
+		@DisplayName("X1 HR로 한 건 삭제하면 200과 건수 1을 반환하고, 로그인한 사용자의 사번을 넘긴다")
+		void hrDeletesOne() throws Exception {
+			given(noticeService.deleteNotices(any(), any())).willReturn(1);
+
+			deleteNotices("137")
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.deletedCount").value(1));
+
+			verify(noticeService).deleteNotices(List.of(137L), "900021");
+		}
+
+		@Test
+		@DisplayName("X2 HR로 여러 건 삭제하면 200과 실제로 삭제한 건수를 반환한다")
+		void hrDeletesMany() throws Exception {
+			given(noticeService.deleteNotices(any(), any())).willReturn(2);
+
+			deleteNotices("137,136,135")
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.deletedCount").value(2));
+
+			verify(noticeService).deleteNotices(List.of(137L, 136L, 135L), "900021");
+		}
+
+		@Test
+		@WithLoginUser(empNo = "900020", name = "관리자", role = "ADMIN")
+		@DisplayName("X3 ADMIN도 삭제할 수 있다")
+		void adminCanDelete() throws Exception {
+			given(noticeService.deleteNotices(any(), any())).willReturn(1);
+
+			deleteNotices("137").andExpect(status().isOk());
+
+			verify(noticeService).deleteNotices(List.of(137L), "900020");
+		}
+
+		@Test
+		@DisplayName("X4 모두 건너뛰었으면 200과 건수 0을 반환한다")
+		void nothingDeleted() throws Exception {
+			given(noticeService.deleteNotices(any(), any())).willReturn(0);
+
+			deleteNotices("999")
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.deletedCount").value(0));
+
+			verify(noticeService).deleteNotices(List.of(999L), "900021");
+		}
+
+		@Test
+		@WithLoginUser(empNo = "900022", name = "일반사용자", role = "USER")
+		@DisplayName("X5 USER로 삭제하면 403 '권한이 없습니다.'이고 삭제하지 않는다")
+		void userCannotDelete() throws Exception {
+			deleteNotices("137")
+					.andExpect(status().isForbidden())
+					.andExpect(jsonPath("$.status").value(403))
+					.andExpect(jsonPath("$.message").value("권한이 없습니다."));
+
+			assertDeleteNotCalled();
+		}
+
+		@Test
+		@DisplayName("X6 HR이어도 CSRF 헤더 없이 삭제하면 403 CSRF 문구이고 삭제하지 않는다")
+		void deleteWithoutCsrf() throws Exception {
+			mockMvc.perform(delete(URL).param("noticeSeqs", "137"))
+					.andExpect(status().isForbidden())
+					.andExpect(jsonPath("$.message").value("요청이 거부되었습니다. 새로고침 후 다시 시도해 주세요."));
+
+			assertDeleteNotCalled();
+		}
+
+		@Test
+		@DisplayName("X7 번호 파라미터가 없으면 400")
+		void noParameter() throws Exception {
+			mockMvc.perform(delete(URL).with(xsrfToken()))
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.status").value(400))
+					.andExpect(jsonPath("$.errors[0].message").value("삭제할 공지 번호는 필수입니다."));
+
+			assertDeleteNotCalled();
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = { "", "137,,136" })
+		@DisplayName("X8 번호가 비어 있거나 빈 번호가 섞이면 400")
+		void emptyNumber(String noticeSeqs) throws Exception {
+			deleteNotices(noticeSeqs)
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.errors[0].message").value("삭제할 공지 번호는 필수입니다."));
+
+			assertDeleteNotCalled();
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = { "abc", "137,abc" })
+		@DisplayName("X9 숫자가 아니면 400")
+		void notNumber(String noticeSeqs) throws Exception {
+			deleteNotices(noticeSeqs)
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.status").value(400))
+					.andExpect(jsonPath("$.errors[0].message").value("값의 형식이 올바르지 않습니다."));
+
+			assertDeleteNotCalled();
 		}
 	}
 
