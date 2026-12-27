@@ -13,6 +13,7 @@ public interface NoticeMapper {
 	long countNoticeList(@Param("cond") NoticeSearchCondition cond);
 	int insertNotice(Notice notice);
 	Notice selectNotice(Long noticeSeq);
+	int updateNotice(Notice notice);
 	int updateViewCnt(Long noticeSeq);
 	boolean existsRecentDuplicate(Notice notice);
 }

@@ -11,6 +11,9 @@ public class Notice {
 	private Integer viewCnt;
 	private String createEmpNo;
 	private LocalDateTime createAt;
+	// 수정한 적이 없으면 둘 다 null이다.
+	private String updateEmpNo;
+	private LocalDateTime updateAt;
 	
 	public Long getNoticeSeq() {
 		return noticeSeq;
@@ -53,6 +56,18 @@ public class Notice {
 	}
 	public void setCreateAt(LocalDateTime createAt) {
 		this.createAt = createAt;
+	}
+	public String getUpdateEmpNo() {
+		return updateEmpNo;
+	}
+	public void setUpdateEmpNo(String updateEmpNo) {
+		this.updateEmpNo = updateEmpNo;
+	}
+	public LocalDateTime getUpdateAt() {
+		return updateAt;
+	}
+	public void setUpdateAt(LocalDateTime updateAt) {
+		this.updateAt = updateAt;
 	}
 
 }

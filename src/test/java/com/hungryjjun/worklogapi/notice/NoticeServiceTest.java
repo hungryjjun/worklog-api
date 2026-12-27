@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -136,6 +137,43 @@ class NoticeServiceTest {
 
 			assertThat(response.totalCount()).isEqualTo(3);
 			assertThat(response.totalPages()).isEqualTo(1);
+		}
+	}
+
+	@Nested
+	@DisplayName("공지 수정 (#12)")
+	class UpdateNotice {
+
+		private final NoticeUpdateRequest updateRequest = new NoticeUpdateRequest("새 제목", "새 내용");
+
+		@Test
+		@DisplayName("M1 번호, 제목, 내용, 수정자를 Mapper에 넘기고 다시 조회한 공지를 반환한다 (조회수는 올리지 않는다)")
+		void updateAndReturnDetail() {
+			Notice saved = new Notice();
+			given(noticeMapper.updateNotice(any(Notice.class))).willReturn(1);
+			given(noticeMapper.selectNotice(5L)).willReturn(saved);
+
+			Optional<Notice> result = noticeService.updateNotice(5L, updateRequest, "900021");
+
+			assertThat(result).containsSame(saved);
+			ArgumentCaptor<Notice> captor = ArgumentCaptor.forClass(Notice.class);
+			verify(noticeMapper).updateNotice(captor.capture());
+			assertThat(captor.getValue().getNoticeSeq()).isEqualTo(5L);
+			assertThat(captor.getValue().getTitle()).isEqualTo("새 제목");
+			assertThat(captor.getValue().getContent()).isEqualTo("새 내용");
+			assertThat(captor.getValue().getUpdateEmpNo()).isEqualTo("900021");
+			verify(noticeMapper, never()).updateViewCnt(anyLong());
+		}
+
+		@Test
+		@DisplayName("M2 수정된 행이 없으면 다시 조회하지 않고 빈 값을 반환한다")
+		void notFound() {
+			given(noticeMapper.updateNotice(any(Notice.class))).willReturn(0);
+
+			Optional<Notice> result = noticeService.updateNotice(999L, updateRequest, "900021");
+
+			assertThat(result).isEmpty();
+			verify(noticeMapper, never()).selectNotice(anyLong());
 		}
 	}
 

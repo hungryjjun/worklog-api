@@ -52,6 +52,11 @@ public class NoticeService {
 		return notice.getNoticeSeq();
 	}
 
+	// TODO(#12) 껍데기: 아직 수정하지 않는다.
+	public Optional<Notice> updateNotice(Long noticeSeq, NoticeUpdateRequest request, String updateEmpNo) {
+		return Optional.empty();
+	}
+
 	@Transactional
 	public Optional<Notice> getNotice(Long noticeSeq) {
 		if (noticeMapper.updateViewCnt(noticeSeq) == 0) {

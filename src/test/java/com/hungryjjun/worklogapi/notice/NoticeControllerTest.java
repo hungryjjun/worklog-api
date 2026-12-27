@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static com.hungryjjun.worklogapi.auth.CsrfTestSupport.xsrfToken;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -19,6 +20,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -137,6 +139,156 @@ class NoticeControllerTest {
 					.andExpect(jsonPath("$.errors", hasSize(0)));
 
 			assertServiceNotCalled();
+		}
+	}
+
+	@Nested
+	@DisplayName("공지 수정 (#12): 수정은 HR·ADMIN만, 수정자는 로그인한 사람")
+	@WithLoginUser(empNo = "900021", name = "인사담당자", role = "HR")
+	class Update {
+
+		private static final String UPDATE_URL = URL + "/5";
+		private static final String UPDATE_BODY = """
+				{"title": "새 제목", "content": "새 내용"}
+				""";
+
+		private ResultActions putJson(String json) throws Exception {
+			return mockMvc.perform(put(UPDATE_URL)
+					.with(xsrfToken())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content(json));
+		}
+
+		private void givenUpdated(String updateEmpNo) {
+			Notice notice = new Notice();
+			notice.setNoticeSeq(5L);
+			notice.setCategory("GENERAL");
+			notice.setTitle("새 제목");
+			notice.setContent("새 내용");
+			notice.setViewCnt(7);
+			notice.setCreateEmpNo("E001");
+			notice.setCreateAt(LocalDateTime.of(2026, 11, 13, 9, 0));
+			notice.setUpdateEmpNo(updateEmpNo);
+			notice.setUpdateAt(LocalDateTime.of(2026, 12, 27, 10, 0));
+			given(noticeService.updateNotice(any(), any(), any())).willReturn(Optional.of(notice));
+		}
+
+		// 번호와 요청값이 그대로, 수정자는 로그인한 사용자로 넘어갔는지 확인한다.
+		private void assertUpdatedBy(String empNo) {
+			verify(noticeService).updateNotice(5L, new NoticeUpdateRequest("새 제목", "새 내용"), empNo);
+		}
+
+		private void assertUpdateNotCalled() {
+			verify(noticeService, never()).updateNotice(any(), any(), any());
+		}
+
+		private void assertValidationError(String json, String field, String message) throws Exception {
+			putJson(json)
+					.andExpect(status().isBadRequest())
+					.andExpect(jsonPath("$.errors", hasSize(1)))
+					.andExpect(jsonPath("$.errors[0].field").value(field))
+					.andExpect(jsonPath("$.errors[0].message").value(message));
+
+			assertUpdateNotCalled();
+		}
+
+		@Test
+		@DisplayName("U1 HR로 수정하면 200과 수정된 상세를 반환하고, 수정자는 HR 사번이다")
+		void hrCanUpdate() throws Exception {
+			givenUpdated("900021");
+
+			putJson(UPDATE_BODY)
+					.andExpect(status().isOk())
+					.andExpect(jsonPath("$.noticeSeq").value(5))
+					.andExpect(jsonPath("$.title").value("새 제목"))
+					.andExpect(jsonPath("$.content").value("새 내용"))
+					.andExpect(jsonPath("$.viewCnt").value(7))
+					.andExpect(jsonPath("$.createEmpNo").value("E001"))
+					.andExpect(jsonPath("$.updateEmpNo").value("900021"))
+					.andExpect(jsonPath("$.updateAt").value("2026-12-27T10:00:00"));
+
+			assertUpdatedBy("900021");
+		}
+
+		@Test
+		@DisplayName("U2 본문에 다른 사번(999999)을 넣어도 수정자는 로그인한 사용자의 사번이다")
+		void ignoreEmpNoInBody() throws Exception {
+			givenUpdated("900021");
+
+			putJson("""
+					{"title": "새 제목", "content": "새 내용", "createEmpNo": "999999", "updateEmpNo": "999999"}
+					""")
+					.andExpect(status().isOk());
+
+			assertUpdatedBy("900021");
+		}
+
+		@Test
+		@WithLoginUser(empNo = "900020", name = "관리자", role = "ADMIN")
+		@DisplayName("U3 ADMIN으로 수정하면 200이고, 수정자는 ADMIN 사번이다")
+		void adminCanUpdate() throws Exception {
+			givenUpdated("900020");
+
+			putJson(UPDATE_BODY).andExpect(status().isOk());
+
+			assertUpdatedBy("900020");
+		}
+
+		@Test
+		@WithLoginUser(empNo = "900022", name = "일반사용자", role = "USER")
+		@DisplayName("U4 USER로 수정하면 403 '권한이 없습니다.'이고 수정하지 않는다")
+		void userCannotUpdate() throws Exception {
+			putJson(UPDATE_BODY)
+					.andExpect(status().isForbidden())
+					.andExpect(jsonPath("$.status").value(403))
+					.andExpect(jsonPath("$.message").value("권한이 없습니다."))
+					.andExpect(jsonPath("$.errors", hasSize(0)));
+
+			assertUpdateNotCalled();
+		}
+
+		@ParameterizedTest
+		@ValueSource(strings = {
+				"{\"title\": \"\", \"content\": \"새 내용\"}",
+				"{\"title\": \"   \", \"content\": \"새 내용\"}",
+				"{\"content\": \"새 내용\"}"
+		})
+		@DisplayName("U5 제목이 비었거나 공백뿐이거나 없으면 400 '제목은 필수입니다.'")
+		void titleRequired(String json) throws Exception {
+			assertValidationError(json, "title", "제목은 필수입니다.");
+		}
+
+		@Test
+		@DisplayName("U6 내용이 비면 400 '내용은 필수입니다.'")
+		void contentRequired() throws Exception {
+			assertValidationError("{\"title\": \"새 제목\", \"content\": \"\"}", "content", "내용은 필수입니다.");
+		}
+
+		@Test
+		@DisplayName("U7 제목이 201자면 400")
+		void titleTooLong() throws Exception {
+			assertValidationError("{\"title\": \"" + "가".repeat(201) + "\", \"content\": \"새 내용\"}",
+					"title", "제목은 200자 이하로 입력해 주세요.");
+		}
+
+		@Test
+		@DisplayName("U8 없는 번호면 404")
+		void notFound() throws Exception {
+			given(noticeService.updateNotice(any(), any(), any())).willReturn(Optional.empty());
+
+			putJson(UPDATE_BODY).andExpect(status().isNotFound());
+		}
+
+		@Test
+		@DisplayName("U9 HR이어도 CSRF 헤더 없이 수정하면 403 CSRF 문구이고 수정하지 않는다")
+		void updateWithoutCsrf() throws Exception {
+			mockMvc.perform(put(UPDATE_URL)
+					.contentType(MediaType.APPLICATION_JSON)
+					.content(UPDATE_BODY))
+					.andExpect(status().isForbidden())
+					.andExpect(jsonPath("$.message").value("요청이 거부되었습니다. 새로고침 후 다시 시도해 주세요."));
+
+			assertUpdateNotCalled();
 		}
 	}
 

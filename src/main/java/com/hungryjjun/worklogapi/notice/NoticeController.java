@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,5 +47,12 @@ public class NoticeController {
 			@AuthenticationPrincipal LoginUser user) {
 		Long noticeSeq = noticeService.createNotice(request, user.empNo());
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("noticeSeq", noticeSeq));
+	}
+
+	// TODO(#12) 껍데기: Service를 아직 부르지 않는다.
+	@PutMapping("/{noticeSeq}")
+	public ResponseEntity<Notice> updateNotice(@PathVariable Long noticeSeq,
+			@Valid @RequestBody NoticeUpdateRequest request, @AuthenticationPrincipal LoginUser user) {
+		return ResponseEntity.ok().build();
 	}
 }
