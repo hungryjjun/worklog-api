@@ -31,7 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * 로그인(세션)과 CSRF 보안 설정. (docs/decisions.md "로그인" 참고)
  * 로그인 요청만 로그인 없이 쓸 수 있고, 나머지 API는 모두 로그인해야 쓸 수 있다.
- * 공지 등록은 HR·ADMIN만 할 수 있다.
+ * 공지 등록과 수정은 HR·ADMIN만 할 수 있다.
  */
 @Configuration
 public class SecurityConfig {
@@ -63,6 +63,8 @@ public class SecurityConfig {
 						// 경로가 정확히 같을 때만 맞아서 /api/notices/ai-search, ai-answer는 해당하지 않는다.
 						// hasAnyRole("HR")은 권한 "ROLE_HR"을 찾는다(로그인 때 역할에 ROLE_을 붙여 저장했다).
 						.requestMatchers(HttpMethod.POST, "/api/notices").hasAnyRole("HR", "ADMIN")
+						// 공지 수정도 HR·ADMIN만 한다.
+						.requestMatchers(HttpMethod.PUT, "/api/notices/{noticeSeq}").hasAnyRole("HR", "ADMIN")
 						.anyRequest().authenticated())
 				.exceptionHandling(e -> e
 						// 로그인 화면으로 보내는 기본 동작 대신 JSON 401을 돌려준다.

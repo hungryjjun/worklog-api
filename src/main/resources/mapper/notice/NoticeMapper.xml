@@ -98,10 +98,23 @@
              , view_cnt
              , create_emp_no
              , create_at
+             , update_emp_no
+             , update_at
           FROM notice
          WHERE notice_seq = #{noticeSeq}
            AND del_yn = 'N'
     </select>
+
+	<!-- 고칠 컬럼만 SET에 적는다. 구분, 등록자, 등록일시, 조회수는 바꾸지 않는다. 시각은 create_at처럼 DB 시계를 쓴다. -->
+	<update id="updateNotice" parameterType="com.hungryjjun.worklogapi.notice.Notice">
+		UPDATE notice
+		   SET title = #{title}
+		     , content = #{content}
+		     , update_emp_no = #{updateEmpNo}
+		     , update_at = NOW()
+		 WHERE notice_seq = #{noticeSeq}
+		   AND del_yn = 'N'
+	</update>
 
     <update id="updateViewCnt">
         UPDATE notice

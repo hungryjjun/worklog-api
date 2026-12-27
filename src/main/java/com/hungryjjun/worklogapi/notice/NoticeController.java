@@ -49,10 +49,12 @@ public class NoticeController {
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("noticeSeq", noticeSeq));
 	}
 
-	// TODO(#12) 껍데기: Service를 아직 부르지 않는다.
+	// 수정 권한(HR·ADMIN)은 SecurityConfig에서 확인한다. 화면이 다시 조회하지 않도록 수정된 상세를 돌려준다.
 	@PutMapping("/{noticeSeq}")
 	public ResponseEntity<Notice> updateNotice(@PathVariable Long noticeSeq,
 			@Valid @RequestBody NoticeUpdateRequest request, @AuthenticationPrincipal LoginUser user) {
-		return ResponseEntity.ok().build();
+		return noticeService.updateNotice(noticeSeq, request, user.empNo())
+				.map(ResponseEntity::ok)
+				.orElse(ResponseEntity.notFound().build());
 	}
 }

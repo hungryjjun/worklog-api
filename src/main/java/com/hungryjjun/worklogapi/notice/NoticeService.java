@@ -52,9 +52,20 @@ public class NoticeService {
 		return notice.getNoticeSeq();
 	}
 
-	// TODO(#12) 껍데기: 아직 수정하지 않는다.
+	// 수정하고 수정된 상세를 돌려준다. 없거나 삭제된 공지면 빈 값이다. updateEmpNo는 세션의 로그인 사용자 사번이다.
+	@Transactional
 	public Optional<Notice> updateNotice(Long noticeSeq, NoticeUpdateRequest request, String updateEmpNo) {
-		return Optional.empty();
+		Notice notice = new Notice();
+		notice.setNoticeSeq(noticeSeq);
+		notice.setTitle(request.title());
+		notice.setContent(request.content());
+		notice.setUpdateEmpNo(updateEmpNo);
+
+		if (noticeMapper.updateNotice(notice) == 0) {
+			return Optional.empty();
+		}
+		// getNotice()는 조회수를 올리므로 쓰지 않고 Mapper로 바로 조회한다.
+		return Optional.ofNullable(noticeMapper.selectNotice(noticeSeq));
 	}
 
 	@Transactional
