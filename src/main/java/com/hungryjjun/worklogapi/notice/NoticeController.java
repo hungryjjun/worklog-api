@@ -50,11 +50,11 @@ public class NoticeController {
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("noticeSeq", noticeSeq));
 	}
 
-	// TODO(#12) 껍데기: Service를 아직 부르지 않는다.
+	// 한 건도 여러 건도 이 API로 삭제한다. 삭제 권한(HR·ADMIN)은 SecurityConfig에서 확인한다.
 	@DeleteMapping
 	public Map<String, Integer> deleteNotices(@Valid @ModelAttribute NoticeDeleteRequest request,
 			@AuthenticationPrincipal LoginUser user) {
-		return Map.of("deletedCount", 0);
+		return Map.of("deletedCount", noticeService.deleteNotices(request.noticeSeqs(), user.empNo()));
 	}
 
 	// 수정 권한(HR·ADMIN)은 SecurityConfig에서 확인한다. 화면이 다시 조회하지 않도록 수정된 상세를 돌려준다.

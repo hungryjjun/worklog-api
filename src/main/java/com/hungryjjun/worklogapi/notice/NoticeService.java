@@ -68,9 +68,9 @@ public class NoticeService {
 		return Optional.ofNullable(noticeMapper.selectNotice(noticeSeq));
 	}
 
-	// TODO(#12) 껍데기: 아직 삭제하지 않는다.
+	// 실제로 삭제한 건수를 돌려준다. 이미 삭제됐거나 없는 번호는 SQL 조건에서 걸러져 건수에 들어가지 않는다.
 	public int deleteNotices(List<Long> noticeSeqs, String updateEmpNo) {
-		return 0;
+		return noticeMapper.deleteNotices(noticeSeqs, updateEmpNo);
 	}
 
 	@Transactional

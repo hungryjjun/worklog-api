@@ -116,6 +116,20 @@
 		   AND del_yn = 'N'
 	</update>
 
+	<!--
+		행은 지우지 않고 del_yn만 'Y'로 바꾼다(소프트 삭제).
+		del_yn = 'N' 조건이 있어서 이미 삭제된 공지는 수정자·수정일시도 바뀌지 않고, 반환되는 건수에서도 빠진다.
+	-->
+	<update id="deleteNotices">
+		UPDATE notice
+		   SET del_yn = 'Y'
+		     , update_emp_no = #{updateEmpNo}
+		     , update_at = NOW()
+		 WHERE notice_seq IN
+		<foreach collection="noticeSeqs" item="noticeSeq" open="(" separator=", " close=")">#{noticeSeq}</foreach>
+		   AND del_yn = 'N'
+	</update>
+
     <update id="updateViewCnt">
         UPDATE notice
            SET view_cnt = view_cnt + 1
